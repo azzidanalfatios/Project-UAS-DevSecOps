@@ -1,0 +1,25 @@
+- hosts: all
+  tasks:
+    - file: {path: "{{ deploy_dir }}", state: directory}
+    - copy: {src: "../{{ item }}", dest: "{{ deploy_dir }}/"}
+      loop: [docker-compose.yml, docker, monitoring, elk]
+    - copy:
+        dest: "{{ deploy_dir }}/.env"
+        mode: "0600"
+        content: |
+          APP_VERSION={{ app_version }}
+          WEB_PORT={{ app_port }}
+          DB_NAME={{ db_name }}
+          BIND=0.0.0.0
+          MYSQL_PASSWORD={{ vault_mysql_password }}
+          MYSQL_ROOT_PASSWORD={{ vault_root_password }}
+          GRAFANA_PASSWORD={{ vault_grafana_password }}
+      no_log: true
+    - copy: {dest: "{{ deploy_dir }}/monitoring/discord_url", content: "{{ vault_discord_url }}", mode: "0644"}
+      no_log: true
+    # Compose menghentikan container lama dengan SIGTERM (graceful).
+    - command:
+        argv: "{{ ['docker','compose','-p','nadi-' + deploy_env,'up','-d','--no-build','--wait'] + services }}"
+        chdir: "{{ deploy_dir }}"
+      register: up
+      changed_when: "'Started' in up.stderr"

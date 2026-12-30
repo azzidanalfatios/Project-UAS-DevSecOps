@@ -1,0 +1,5 @@
+deploy_env: staging
+app_port: 5001
+db_name: nadi_staging
+app_version: local
+services: [db, app, nginx]

@@ -1,0 +1,15 @@
+services:
+  jenkins:
+    build: .
+    user: root
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    environment: {JENKINS_HOME: /var/jenkins_home}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["/var/jenkins_home:/var/jenkins_home", "/var/run/docker.sock:/var/run/docker.sock"]
+  sonarqube:
+    image: sonarqube:community
+    restart: unless-stopped
+    ports: ["9000:9000"]
+    volumes: ["sonar_data:/opt/sonarqube/data"]
+volumes: {sonar_data: {}}

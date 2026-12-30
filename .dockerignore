@@ -1,0 +1,12 @@
+*
+!app/
+!app/**
+!tests/
+!tests/**
+!pytest.ini
+!requirements-test.txt
+!docker/
+!docker/Dockerfile
+**/__pycache__/
+**/*.pyc
+!.coveragerc

@@ -1,0 +1,145 @@
+{% macro icon(name, size=20, id='') -%}
+<svg class="icon" width="{{ size }}" height="{{ size }}" aria-hidden="true"{% if id %} id="{{ id }}"{% endif %}><use href="/static/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nadi • Monitor layanan</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a href="#ringkasan" class="brand" aria-label="Nadi, halaman utama"><img src="/static/logo.svg" alt="" width="38" height="38">Nadi</a>
+      <nav aria-label="Menu utama">
+        <a href="#ringkasan" aria-current="page">{{ icon("LayoutDashboard",18) }}Ringkasan</a>
+        <a href="#riwayat">{{ icon("History",19) }}Riwayat</a>
+      </nav>
+      <div class="tools">
+        <button id="guide" aria-label="Panduan penggunaan">{{ icon("BookOpen",19) }}<span>Panduan</span></button>
+        <span class="divide"></span>
+        <button id="theme" class="square" aria-label="Gunakan tema gelap">{{ icon("Moon") }}</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>{{ greeting }} Aktifkan JavaScript untuk pemeriksaan otomatis atau buka tautan endpoint secara langsung.</noscript>
+    <div class="titlebar">
+      <h1 id="heading">Ringkasan sistem</h1>
+      <div class="actions">
+        <label class="control dropdown">
+          {{ icon("Timer",18) }}
+          <select aria-label="Interval pemeriksaan otomatis" id="interval">
+            <option value="5">Setiap 5 detik</option>
+            <option value="15" selected>Setiap 15 detik</option>
+            <option value="30">Setiap 30 detik</option>
+            <option value="60">Setiap 1 menit</option>
+            <option value="0">Manual</option>
+          </select>
+          {{ icon("ChevronDown",16) }}
+        </label>
+        <button id="refresh" class="primary control">{{ icon("RefreshCw",17) }}<span>Periksa sekarang</span></button>
+      </div>
+    </div>
+    <section id="overview" aria-label="Ringkasan sistem">
+      <div id="hero" class="hero">
+        <div class="headline" role="status">
+          <span id="seal">{{ icon("Activity",32) }}</span>
+          <div>
+            <h2 id="health-title">Memeriksa sistem</h2>
+            <p id="health-caption">Menunggu respons dari tiga endpoint.</p>
+          </div>
+        </div>
+        <dl class="stats">
+          <div title="Sejak proses aplikasi dimulai">
+            <dt>{{ icon("Clock3",16) }}Waktu aktif</dt><dd id="uptime">--:--:--</dd>
+          </div>
+          <div title="Rata-rata waktu dari browser hingga menerima respons terbaru">
+            <dt>{{ icon("Activity",17) }}Rata-rata respons</dt><dd><span id="average">—</span> <small>ms</small></dd>
+          </div>
+          <div title="Permintaan HTTP yang selesai sebelum metrik diambil, tanpa file statis">
+            <dt>{{ icon("Layers",16) }}Total permintaan</dt><dd id="total">—</dd>
+          </div>
+        </dl>
+      </div>
+      <section class="panel" aria-labelledby="panel-title">
+        <div class="panel-top">
+          <h2 id="panel-title">Status endpoint</h2>
+          <span class="subtitle">{{ icon("ClockArrowUp",16) }}<span id="latest">Belum diperiksa</span></span>
+        </div>
+        <table class="endpoints">
+          <thead><tr><th>Endpoint</th><th>Metode</th><th>Fungsi</th><th>Status HTTP</th><th>Waktu respons</th><th><span class="sr">Tindakan</span></th></tr></thead>
+          <tbody>
+          {% for route, symbol, purpose, title in [
+            ("/", "Globe", "Halaman utama", "Halaman utama"),
+            ("/health", "Database", "Cek koneksi MySQL", "Koneksi database"),
+            ("/metrics", "ChartNoAxesCombined", "Metrik Prometheus", "Metrik Prometheus")
+          ] %}
+          <tr data-route="{{ route }}" data-title="{{ title }}">
+            <th scope="row"><a href="{{ route }}" target="_blank" rel="noopener" class="path"><span class="tile t{{ loop.index }}">{{ icon(symbol,21) }}</span><code>{{ route }}</code></a></th>
+            <td class="method"><span>GET</span></td>
+            <td class="purpose">{{ purpose }}</td>
+            <td class="result"><span class="pill">Menunggu</span></td>
+            <td class="delay">—</td>
+            <td class="inspect"><button aria-label="Detail {{ route }}" class="detail">Detail{{ icon("ChevronRight",16) }}</button></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </section>
+    </section>
+    <section id="history" class="panel" hidden aria-labelledby="history-title">
+      <div class="panel-top">
+        <h2 id="history-title">Hasil pemeriksaan</h2>
+        <div class="actions">
+          <label class="control dropdown">{{ icon("ListFilter",17) }}
+            <select id="filter" aria-label="Filter riwayat"><option value="all">Semua status</option><option value="ok">Normal</option><option value="bad">Gangguan</option></select>
+            {{ icon("ChevronDown",16) }}
+          </label>
+          <button id="export" class="control">{{ icon("Download",17) }}Unduh CSV</button>
+        </div>
+      </div>
+      <p class="subnote">Maksimal 100 pemeriksaan terakhir di browser ini. Waktu ditampilkan dalam WIB.</p>
+      <div class="scroll">
+        <table class="logs">
+          <thead><tr><th>Waktu</th><th>Status sistem</th><th>/</th><th>/health</th><th>/metrics</th><th>Rata-rata</th></tr></thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <p id="empty" hidden>Tidak ada hasil untuk filter ini.</p>
+      <div class="pagination"><span id="range"></span><button class="control" id="prev">Sebelumnya</button><button class="control" id="next">Berikutnya</button></div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <div>{{ icon("CodeXml",18) }}<span>Andi &amp; Dzikra</span></div>
+    <div><span>Flask</span><i></i><span>MySQL</span><i></i><span>Prometheus</span></div>
+  </footer>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="modal-head"><h2 id="help-title">Panduan penggunaan</h2><button class="square close" aria-label="Tutup panduan">{{ icon("X") }}</button></div>
+    <p>{{ greeting }} Nadi memeriksa tiga alamat di aplikasi ini setiap kali pemeriksaan berjalan.</p>
+    <ul>
+      <li><strong>/</strong> menampilkan halaman utama ini.</li>
+      <li><strong>/health</strong> menjalankan <code>SELECT 1</code> di MySQL. Kode 200 berarti terhubung. Kode 503 berarti pemeriksaan gagal.</li>
+      <li><strong>/metrics</strong> menyediakan data untuk Prometheus. Jika nilai <code>db_up</code> adalah 0, koneksi database bermasalah.</li>
+    </ul>
+    <h3>Membaca hasil</h3>
+    <p>Klik nama endpoint untuk membukanya. Pilih <b>Detail</b> untuk melihat isi respons terakhir. Durasi diukur dari browser sampai isi respons diterima.</p>
+    <p>Waktu aktif dihitung sejak proses Flask dimulai. Total permintaan mencakup pemeriksaan otomatis dan pengambilan metrik, tanpa file statis.</p>
+    <h3>Menyimpan bukti</h3>
+    <p>Pilih <b>Manual</b> untuk menjeda pemeriksaan otomatis. Buka <b>Riwayat</b> dan pilih <b>Unduh CSV</b> untuk menyimpan hasil sesuai filter yang dipilih.</p>
+  </dialog>
+  <dialog id="details" aria-labelledby="details-title">
+    <div class="modal-head"><h2 id="details-title">Detail endpoint</h2><button class="square close" aria-label="Tutup detail">{{ icon("X") }}</button></div>
+    <div class="info-line"><code id="endpoint"></code><span id="http-status" class="pill"></span><span id="elapsed"></span></div>
+    <p id="type"></p>
+    <pre tabindex="0" id="response"></pre>
+    <div class="modal-foot"><button class="control" id="copy">{{ icon("Copy",16) }}<span>Salin respons</span></button><a class="primary control" id="open" target="_blank" rel="noopener">Buka endpoint</a></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

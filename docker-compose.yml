@@ -1,0 +1,118 @@
+x-d: &d
+  restart: unless-stopped
+  networks: [net]
+x-h: &h {interval: 10s, timeout: 8s, retries: 30, start_period: 30s}
+services:
+  db:
+    image: mysql:8.4
+    <<: *d
+    labels: {co.elastic.logs/enabled: "true"}
+    healthcheck: {<<: *h, test: ["CMD", "mysqladmin", "ping", "-h127.0.0.1", "--silent"]}
+    volumes: ["mysql_data:/var/lib/mysql"]
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-nadi}
+      MYSQL_USER: nadi
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?isi di .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?isi di .env}
+  app:
+    image: nadi:${APP_VERSION:-local}
+    build: {context: ., dockerfile: docker/Dockerfile, target: runtime}
+    <<: *d
+    labels: {co.elastic.logs/enabled: "true"}
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/health"]}
+    volumes: ["app_data:/srv/data"]
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: ${DB_NAME:-nadi}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    depends_on: {db: {condition: service_healthy}}
+  nginx:
+    image: nginx:1.28-alpine
+    <<: *d
+    labels: {co.elastic.logs/enabled: "true"}
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/stub_status"]}
+    volumes: ["nginx_cache:/var/cache/nginx", "./docker/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    ports: ["${BIND:-127.0.0.1}:${WEB_PORT:-5000}:80"]
+    depends_on: [app]
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "/usr/bin/nginx-prometheus-exporter", "--version"]}
+    volumes: ["exporter_data:/data"]
+    command: ["--nginx.scrape-uri=http://nginx:8080/stub_status"]
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9100/metrics"]}
+    volumes: ["node_data:/data", "/:/host:ro"]
+    command: ["--path.rootfs=/host"]
+    pid: host
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]}
+    volumes: ["cadvisor_data:/data", "/:/rootfs:ro", "/var/run:/var/run:ro", "/sys:/sys:ro", "/var/lib/docker:/var/lib/docker:ro"]
+    privileged: true
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/healthy"]}
+    volumes: ["prom_data:/prometheus", "./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./monitoring/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/healthy"]}
+    volumes: ["am_data:/alertmanager", "./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro", "./monitoring/discord_url:/etc/alertmanager/discord_url:ro"]
+    ports: ["127.0.0.1:9093:9093"]
+  grafana:
+    image: grafana/grafana:11.6.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "curl", "-fs", "http://127.0.0.1:3000/api/health"]}
+    volumes: ["grafana_data:/var/lib/grafana", "./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro"]
+    environment: {GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASSWORD:?isi di .env}"}
+    ports: ["127.0.0.1:3000:3000"]
+  elasticsearch:
+    image: elasticsearch:8.17.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "curl", "-fs", "http://127.0.0.1:9200/_cluster/health"]}
+    volumes: ["es_data:/usr/share/elasticsearch/data"]
+    environment: {discovery.type: single-node, xpack.security.enabled: "false", ES_JAVA_OPTS: "-Xms1g -Xmx1g"}
+    ports: ["127.0.0.1:9200:9200"]
+  logstash:
+    image: logstash:8.17.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "curl", "-fs", "http://127.0.0.1:9600"]}
+    volumes: ["ls_data:/usr/share/logstash/data", "./elk/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro"]
+    environment: {LS_JAVA_OPTS: "-Xms512m -Xmx512m"}
+  kibana:
+    image: kibana:8.17.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "curl", "-fs", "http://127.0.0.1:5601/api/status"]}
+    volumes: ["kibana_data:/usr/share/kibana/data"]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_KEY:-hanya-untuk-demo-lokal-32-karakter-xx}
+    ports: ["127.0.0.1:5601:5601"]
+  filebeat:
+    image: elastic/filebeat:8.17.0
+    <<: *d
+    healthcheck: {<<: *h, test: ["CMD", "filebeat", "test", "config", "--strict.perms=false"]}
+    volumes: ["fb_data:/usr/share/filebeat/data", "./elk/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro", "/var/lib/docker/containers:/var/lib/docker/containers:ro", "/var/run/docker.sock:/var/run/docker.sock:ro"]
+    user: root
+    command: ["-e", "--strict.perms=false"]
+networks: {net: {}}
+volumes:
+  mysql_data:
+  app_data:
+  nginx_cache:
+  exporter_data:
+  node_data:
+  cadvisor_data:
+  prom_data:
+  am_data:
+  grafana_data:
+  es_data:
+  ls_data:
+  kibana_data:
+  fb_data:

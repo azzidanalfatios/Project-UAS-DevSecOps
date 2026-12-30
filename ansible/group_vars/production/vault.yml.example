@@ -1,0 +1,4 @@
+vault_mysql_password: ganti
+vault_root_password: ganti
+vault_grafana_password: ganti
+vault_discord_url: https://discord.com/api/webhooks/GANTI

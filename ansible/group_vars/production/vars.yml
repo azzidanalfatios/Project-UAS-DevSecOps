@@ -1,0 +1,5 @@
+deploy_env: production
+app_port: 5000
+db_name: nadi
+app_version: local
+services: []

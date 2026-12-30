@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage*
+htmlcov/
+coverage.xml
+*.tar.gz
+monitoring/discord_url
+.vault_pass
